@@ -1,0 +1,96 @@
+{
+  "measured": "sandbox, 2 vCPU VM, gateway + mock provider + load client on the same host",
+  "concurrency": 50,
+  "streams_per_path_per_run": 200,
+  "gateway_overhead_p95_ms_per_run": [
+    96.74,
+    50.95,
+    106.32
+  ],
+  "gateway_overhead_p95_ms_median": 96.74,
+  "gateway_overhead_p50_ms_per_run": [
+    52.82,
+    29.43,
+    49.34
+  ],
+  "target_p95_ms": 50,
+  "target_met_runs": 0,
+  "runs": [
+    {
+      "concurrency": 50,
+      "streams_per_path": 200,
+      "direct": {
+        "ok": 200,
+        "errors": 0,
+        "p50_ms": 166.82,
+        "p95_ms": 273.15,
+        "p99_ms": 291.6,
+        "mean_ms": 172.49
+      },
+      "gateway": {
+        "ok": 200,
+        "errors": 0,
+        "p50_ms": 219.64,
+        "p95_ms": 369.88,
+        "p99_ms": 400.75,
+        "mean_ms": 230.04
+      },
+      "gateway_overhead_p95_ms": 96.74,
+      "gateway_overhead_p50_ms": 52.82,
+      "target_p95_ms": 50,
+      "target_met": false,
+      "note": "measured in sandbox against the mock provider; not a production figure"
+    },
+    {
+      "concurrency": 50,
+      "streams_per_path": 200,
+      "direct": {
+        "ok": 200,
+        "errors": 0,
+        "p50_ms": 166.3,
+        "p95_ms": 266.43,
+        "p99_ms": 286.54,
+        "mean_ms": 170.73
+      },
+      "gateway": {
+        "ok": 200,
+        "errors": 0,
+        "p50_ms": 195.73,
+        "p95_ms": 317.38,
+        "p99_ms": 331.47,
+        "mean_ms": 200.82
+      },
+      "gateway_overhead_p95_ms": 50.95,
+      "gateway_overhead_p50_ms": 29.43,
+      "target_p95_ms": 50,
+      "target_met": false,
+      "note": "measured in sandbox against the mock provider; not a production figure"
+    },
+    {
+      "concurrency": 50,
+      "streams_per_path": 200,
+      "direct": {
+        "ok": 200,
+        "errors": 0,
+        "p50_ms": 156.03,
+        "p95_ms": 258.39,
+        "p99_ms": 282.41,
+        "mean_ms": 164.43
+      },
+      "gateway": {
+        "ok": 200,
+        "errors": 0,
+        "p50_ms": 205.37,
+        "p95_ms": 364.71,
+        "p99_ms": 398.86,
+        "mean_ms": 218.44
+      },
+      "gateway_overhead_p95_ms": 106.32,
+      "gateway_overhead_p50_ms": 49.34,
+      "target_p95_ms": 50,
+      "target_met": false,
+      "note": "measured in sandbox against the mock provider; not a production figure"
+    }
+  ],
+  "method": "overhead = p95(stream time via gateway) - p95(same stream direct to the mock provider), measured per run"
+}
