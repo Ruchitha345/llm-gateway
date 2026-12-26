@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tomato AI Platform · Console</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #14181f; --muted: #5b6573; --line: #e3e7ee;
+    --brand: #d64027; --brand-ink: #ffffff; --ok: #15803d; --ok-bg: #e7f6ec;
+    --bad: #b42318; --bad-bg: #fdecea; --warn: #92400e; --warn-bg: #fdf3e1; --skip-bg: #eef1f5;
+    --radius: 12px; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-size: 14px; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 16px;
+           padding: 12px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.01em; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--brand); }
+  .grow { flex: 1; }
+  .token { display: flex; gap: 8px; align-items: center; }
+  input, select, textarea { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+           background: #fff; color: var(--ink); min-width: 0; }
+  textarea { width: 100%; min-height: 84px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #f7b8ad; border-color: var(--brand); }
+  button { font: inherit; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 8px;
+           padding: 8px 12px; cursor: pointer; font-weight: 600; }
+  button:hover { border-color: #c9d0dc; }
+  button.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+  button.danger { color: var(--bad); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  nav { width: 220px; padding: 20px 14px; position: sticky; top: 61px; height: calc(100vh - 61px); }
+  nav a { display: block; padding: 9px 12px; border-radius: 8px; color: var(--muted); text-decoration: none;
+          font-weight: 600; margin-bottom: 2px; }
+  nav a.active, nav a:hover { background: #fff; color: var(--ink); box-shadow: var(--shadow); }
+  .layout { display: flex; }
+  main { flex: 1; padding: 24px 28px 60px; max-width: 1180px; }
+  section { display: none; } section.active { display: block; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -.02em; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; }
+  .card h2 { font-size: 15px; margin: 0 0 4px; }
+  .card .hint { color: var(--muted); font-size: 12.5px; margin: 0 0 14px; }
+  .stat { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+  .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); font-size: 13px; vertical-align: top; }
+  th { color: var(--muted); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  td code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.skip { background: var(--skip-bg); color: var(--muted); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .stack > * + * { margin-top: 12px; }
+  .field { display: grid; gap: 6px; }
+  .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .toast { position: fixed; bottom: 22px; right: 22px; background: var(--ink); color: #fff; padding: 12px 16px;
+           border-radius: 10px; box-shadow: var(--shadow); max-width: 420px; display: none; }
+  .toast.show { display: block; }
+  .toast.error { background: var(--bad); }
+  .empty { color: var(--muted); padding: 18px 0; }
+  pre { background: #0f1620; color: #dbe4ef; padding: 12px; border-radius: 10px; overflow: auto; font-size: 12px; }
+  @media (max-width: 860px) { nav { display: none; } main { padding: 16px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span> Tomato AI Platform</div>
+  <span class="pill skip" id="envPill">admin</span>
+  <div class="grow"></div>
+  <div class="token">
+    <input id="token" type="password" placeholder="Admin token" autocomplete="off" style="width:220px">
+    <button id="saveToken" class="primary">Unlock</button>
+  </div>
+</header>
+<div class="layout">
+<nav>
+  <a href="#overview" data-view="overview" class="active">Overview</a>
+  <a href="#pain" data-view="pain">Pain → Proof</a>
+  <a href="#teams" data-view="teams">Teams &amp; keys</a>
+  <a href="#prompts" data-view="prompts">Prompt registry</a>
+  <a href="#evals" data-view="evals">Evals</a>
+  <a href="#providers" data-view="providers">Providers &amp; chaos</a>
+  <a href="#pii" data-view="pii">PII check</a>
+  <a href="#selftest" data-view="selftest">Self-test</a>
+</nav>
+<main>
+
+<section id="view-overview" class="active">
+  <h1>Overview</h1>
+  <p class="sub">Last hour, from the trace pipeline. Latency is end to end through the gateway.</p>
+  <div class="grid">
+    <div class="card"><div class="label">Requests</div><div class="stat" id="kRequests">–</div></div>
+    <div class="card"><div class="label">p50 latency</div><div class="stat" id="kP50">–</div></div>
+    <div class="card"><div class="label">p95 latency</div><div class="stat" id="kP95">–</div></div>
+    <div class="card"><div class="label">Error rate</div><div class="stat" id="kErr">–</div></div>
+    <div class="card"><div class="label">Cache hit rate</div><div class="stat" id="kCache">–</div></div>
+  </div>
+  <div class="grid" style="margin-top:16px; grid-template-columns: 1fr 1fr;">
+    <div class="card"><h2>Spend by team, this month</h2><p class="hint">INR, from reconciled provider usage.</p>
+      <div id="spendTable"></div></div>
+    <div class="card"><h2>Circuit breakers</h2><p class="hint">State of each provider breaker on the instance that served your request.</p>
+      <div id="breakerTable"></div></div>
+  </div>
+</section>
+
+<section id="view-pain">
+  <h1>Pain → Proof</h1>
+  <p class="sub">Each card answers one of the four pains with live data from this deployment.</p>
+  <div class="grid">
+    <div class="card">
+      <div class="label">1 · Unpredictable bill</div>
+      <h2>Spend and month-end forecast</h2>
+      <p class="hint">Forecast is an estimate: a linear run-rate, not a measured figure.</p>
+      <div class="stat" id="ppSpend">–</div>
+      <div class="muted" id="ppForecast" style="color:var(--muted);margin-top:6px"></div>
+    </div>
+    <div class="card">
+      <div class="label">2 · Provider outage</div>
+      <h2>Kill a provider</h2>
+      <p class="hint">Marks the provider as failed for N seconds. Watch traffic fail over, then revive it.</p>
+      <div class="row" style="margin-bottom:12px">
+        <select id="killName"></select>
+        <input id="killSeconds" type="number" value="120" min="5" max="3600" style="width:90px">
+        <button class="danger" id="killBtn">Kill</button>
+        <button id="reviveBtn">Revive</button>
+      </div>
+      <div id="providerTable"></div>
+    </div>
+    <div class="card">
+      <div class="label">3 · Unknown live prompt</div>
+      <h2>Live prompt version per team</h2>
+      <p class="hint">The version that served each team's most recent prompted request.</p>
+      <div id="liveVersions"></div>
+    </div>
+    <div class="card">
+      <div class="label">4 · PII in logs</div>
+      <h2>Paste text, see the redacted trace</h2>
+      <p class="hint">Runs the same redactor the gateway uses before any provider call and any log line.</p>
+      <div class="stack">
+        <textarea id="piiInput" placeholder="मेरा फ़ोन नंबर 98 7654 3210 है, email a@b.in, PAN ABCDE1234F"></textarea>
+        <button id="piiBtn">Redact</button>
+        <pre id="piiOut">–</pre>
+      </div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="row"><h2 style="margin:0">Self-test</h2><div class="grow"></div><button class="primary" id="selfTestBtn">Run self-test</button></div>
+    <p class="hint">Runs the contract checks against this deployment and reports green or red for each.</p>
+    <div id="selfTestOut"></div>
+  </div>
+</section>
+
+<section id="view-teams">
+  <h1>Teams &amp; keys</h1>
+  <p class="sub">Each team gets its own keys, rate limit, budget, blocked topics and routing policy.</p>
+  <div class="grid" style="grid-template-columns: 1fr 1fr;">
+    <div class="card">
+      <h2>Create a team</h2>
+      <p class="hint">The team key is shown once. Store it in the team's secret manager.</p>
+      <div class="stack">
+        <div class="field"><label>Name</label><input id="tName" placeholder="Customer support"></div>
+        <div class="row">
+          <div class="field" style="flex:1"><label>Requests per minute (per key)</label><input id="tRpm" type="number" value="60" min="1"></div>
+          <div class="field" style="flex:1"><label>Budget (INR / month)</label><input id="tBudget" type="number" placeholder="no cap" min="0"></div>
+        </div>
+        <div class="row">
+          <div class="field" style="flex:1"><label>Token budget / month</label><input id="tTokens" type="number" placeholder="no cap" min="0"></div>
+          <div class="field" style="flex:1"><label>Routing policy</label>
+            <select id="tPolicy"><option value="cheapest">cheapest</option><option value="fastest">fastest</option><option value="best">best quality</option></select></div>
+        </div>
+        <div class="field"><label>Blocked topics (comma separated)</label><input id="tTopics" placeholder="gambling, medical advice"></div>
+        <button class="primary" id="createTeamBtn">Create team</button>
+        <pre id="newKey" style="display:none"></pre>
+      </div>
+    </div>
+    <div class="card"><h2>Teams</h2><p class="hint">Budget usage is live from Redis.</p><div id="teamTable"></div></div>
+  </div>
+</section>
+
+<section id="view-prompts">
+  <h1>Prompt registry</h1>
+  <p class="sub">Promote or roll back a prompt version with no deploy. Every change is written to the audit log.</p>
+  <div class="grid" style="grid-template-columns: 1fr 1fr;">
+    <div class="card">
+      <h2>Prompt versions</h2>
+      <div class="row" style="margin:12px 0"><input id="pName" value="refund-triage" style="flex:1"><button id="pLoad">Load</button></div>
+      <div id="pVersions"></div>
+      <div class="row" style="margin-top:12px">
+        <input id="pPromoteVersion" type="number" min="1" placeholder="version" style="width:110px">
+        <button class="primary" id="pPromote">Promote</button>
+        <button id="pRollback">Roll back</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>New version</h2>
+      <p class="hint">Use {{variable}} placeholders. A missing variable at request time is an error.</p>
+      <textarea id="pTemplate" style="min-height:160px" placeholder="You are a refund triage assistant..."></textarea>
+      <div class="row" style="margin-top:10px"><button id="pCreate" class="primary">Save as new version</button></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px"><h2>Audit log</h2><div id="pAudit"></div></div>
+</section>
+
+<section id="view-evals">
+  <h1>Evals</h1>
+  <p class="sub">Runs execute in the eval worker, through the gateway. Results compare prompt versions across models.</p>
+  <div class="grid" style="grid-template-columns: 1fr 1fr;">
+    <div class="card">
+      <h2>Start a run</h2>
+      <div class="stack">
+        <div class="field"><label>Prompt</label><input id="eName" value="refund-triage"></div>
+        <div class="field"><label>Versions (comma separated)</label><input id="eVersions" value="1,2"></div>
+        <div class="field"><label>Models (provider model ids, comma separated)</label><input id="eModels" placeholder="mock-strong, mock-fast"></div>
+        <div class="field"><label>Dataset</label><select id="eDataset"><option value="refund-golden">refund-golden (15 cases)</option></select></div>
+        <button class="primary" id="eRun">Start run</button>
+      </div>
+    </div>
+    <div class="card"><h2>Runs</h2><div id="eRuns"></div></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h2>Report</h2><div id="eReport" class="empty">Select a run to see its report.</div></div>
+</section>
+
+<section id="view-providers">
+  <h1>Providers &amp; chaos</h1>
+  <p class="sub">Live health per provider and the chaos controls used by the grader's hooks (when enabled).</p>
+  <div class="card"><div id="provTable"></div></div>
+</section>
+
+<section id="view-pii">
+  <h1>PII check</h1>
+  <p class="sub">Indian mobiles (+91 optional), email, Aadhaar (spaces optional), PAN, and Devanagari digits.</p>
+  <div class="card stack">
+    <textarea id="piiInput2" placeholder="Paste a message to check"></textarea>
+    <button id="piiBtn2" class="primary">Redact</button>
+    <pre id="piiOut2">–</pre>
+  </div>
+</section>
+
+<section id="view-selftest">
+  <h1>Self-test</h1>
+  <p class="sub">Contract checks against this deployment. Checks needing EVAL_HOOKS are skipped when it is off.</p>
+  <div class="card"><div class="row" style="margin-bottom:12px"><button class="primary" id="selfTestBtn2">Run self-test</button></div><div id="selfTestOut2"></div></div>
+</section>
+</main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const fmtInr = (v) => v == null ? "–" : "₹" + Number(v).toLocaleString("en-IN", {maximumFractionDigits: 2});
+  const fmtMs = (v) => v == null ? "–" : Math.round(v) + " ms";
+  const fmtPct = (v) => v == null ? "–" : (v * 100).toFixed(1) + "%";
+  let token = sessionStorage.getItem("tomatoAdminToken") || "";
+
+  function toast(message, isError) {
+    const t = $("toast");
+    t.textContent = message;
+    t.className = "toast show" + (isError ? " error" : "");
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => (t.className = "toast"), 3500);
+  }
+
+  async function api(path, options = {}) {
+    const res = await fetch(path, {
+      method: options.method || "GET",
+      headers: { "content-type": "application/json", "x-admin-token": token, "x-actor": "console" },
+      body: options.body ? JSON.stringify(options.body) : undefined,
+    });
+    let data = null;
+    try { data = await res.json(); } catch (_) { /* empty body */ }
+    if (!res.ok) {
+      const message = (data && data.error && data.error.message) || ("HTTP " + res.status);
+      throw new Error(message);
+    }
+    return data;
+  }
+
+  function table(headers, rows) {
+    if (!rows.length) return '<p class="empty">Nothing here yet.</p>';
+    return '<table><thead><tr>' + headers.map((h) => `<th>${esc(h)}</th>`).join("") + '</tr></thead><tbody>' +
+      rows.map((r) => '<tr>' + r.map((c) => `<td>${c}</td>`).join("") + '</tr>').join("") + '</tbody></table>';
+  }
+
+  function pill(text, kind) { return `<span class="pill ${kind}">${esc(text)}</span>`; }
+  function breakerPill(state) {
+    const kind = state === "closed" ? "ok" : state === "half_open" ? "warn" : "bad";
+    return pill(state.replace("_", "-"), kind);
+  }
+
+  function show(view) {
+    document.querySelectorAll("section").forEach((s) => s.classList.toggle("active", s.id === "view-" + view));
+    document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("active", a.dataset.view === view));
+    load(view);
+  }
+
+  async function load(view) {
+    if (!token) return;
+    try {
+      if (view === "overview") await loadOverview();
+      if (view === "pain") await loadPain();
+      if (view === "teams") await loadTeams();
+      if (view === "prompts") await loadPrompts();
+      if (view === "evals") await loadEvalRuns();
+      if (view === "providers") await loadProviders();
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function loadOverview() {
+    const d = await api("/api/admin/dashboard");
+    $("kRequests").textContent = d.requests;
+    $("kP50").textContent = fmtMs(d.p50_ms);
+    $("kP95").textContent = fmtMs(d.p95_ms);
+    $("kErr").textContent = fmtPct(d.error_rate);
+    $("kCache").textContent = fmtPct(d.cache_hit_rate);
+    $("spendTable").innerHTML = table(["Team", "Spend"], d.spend_by_team.map((s) => [esc(s.team_name), fmtInr(s.spend_inr)]));
+    $("breakerTable").innerHTML = table(["Provider", "State", "Window error rate"],
+      Object.entries(d.breakers).map(([n, b]) => [esc(n), breakerPill(b.state), fmtPct(b.window_error_rate)]));
+  }
+
+  async function loadPain() {
+    const p = await api("/api/admin/pain-proof");
+    $("ppSpend").textContent = fmtInr(p.forecast.month_spend_inr);
+    $("ppForecast").textContent = "Projected month end: " + fmtInr(p.forecast.projected_month_end_inr) + " (estimate)";
+    $("liveVersions").innerHTML = table(["Team", "Live prompt", "Since"],
+      p.live_prompt_versions.map((v) => [esc(v.team_id), `<span class="mono">${esc(v.prompt_version)}</span>`, esc(v.since.slice(0, 16).replace("T", " "))]));
+    renderProviders(p.providers, $("providerTable"));
+    $("killName").innerHTML = p.providers.map((x) => `<option value="${esc(x.name)}">${esc(x.name)}</option>`).join("");
+  }
+
+  function renderProviders(list, target) {
+    target.innerHTML = table(["Provider", "Model", "Live success (5 min)", "Breaker", "Kill switch"],
+      list.map((p) => [esc(p.name), `<span class="mono">${esc(p.model)}</span>`,
+        p.success_rate_5m == null ? '<span style="color:var(--muted)">no traffic</span>' : fmtPct(p.success_rate_5m) + ` <span style="color:var(--muted)">(${p.attempts_5m})</span>`,
+        breakerPill(p.breaker), p.killed ? pill("killed", "bad") : pill("live", "ok")]));
+  }
+
+  async function loadTeams() {
+    const d = await api("/api/admin/teams");
+    $("teamTable").innerHTML = table(["Team", "Policy", "RPM", "Budget used / cap"],
+      d.teams.map((t) => [
+        `${esc(t.name)}<div class="mono" style="color:var(--muted)">${esc(t.id)}</div>`,
+        esc(t.policy),
+        esc(t.rpm),
+        `${fmtInr(t.usage.inr_used)} / ${t.budget_inr == null ? "no cap" : fmtInr(t.budget_inr)}`,
+      ]));
+  }
+
+  async function loadPrompts() {
+    const name = $("pName").value.trim();
+    if (!name) return;
+    try {
+      const d = await api(`/api/admin/prompts/${encodeURIComponent(name)}`);
+      $("pVersions").innerHTML = table(["Version", "Live", "Created"],
+        d.versions.map((v) => [`v${v.version}`, v.version === d.active_version ? pill("live", "ok") : "", esc(v.created_at.slice(0, 16).replace("T", " "))]));
+    } catch (e) { $("pVersions").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+    const audit = await api("/api/admin/prompts/audit?name=" + encodeURIComponent(name));
+    $("pAudit").innerHTML = table(["When", "Version", "Action", "Actor"],
+      audit.audit.map((a) => [esc(a.at.slice(0, 16).replace("T", " ")), `v${a.version}`, esc(a.action), esc(a.actor)]));
+  }
+
+  async function loadEvalRuns() {
+    const d = await api("/api/admin/evals/runs");
+    $("eRuns").innerHTML = table(["Run", "Status", ""],
+      d.runs.map((r) => [`<span class="mono">${esc(r.id)}</span>`, pill(r.status, r.status === "done" ? "ok" : r.status === "failed" ? "bad" : "warn"),
+        `<button data-run="${esc(r.id)}">Open</button>`]));
+    document.querySelectorAll("[data-run]").forEach((b) => b.onclick = () => openRun(b.dataset.run));
+  }
+
+  async function openRun(id) {
+    const r = await api(`/api/admin/evals/runs/${encodeURIComponent(id)}`);
+    if (!r.report) { $("eReport").innerHTML = `<p class="empty">Run ${esc(id)} is ${esc(r.status)}.</p>`; return; }
+    const cells = r.report.cells || [];
+    const winner = r.report.winner;
+    $("eReport").innerHTML = `
+      <div class="row" style="margin-bottom:12px">
+        ${winner ? `<span class="pill ok">Winner: v${esc(winner.version)} · ${fmtPct(winner.mean_accuracy)} accuracy</span>` : ""}
+        <div class="grow"></div>
+        ${winner && r.status === "done" ? `<button class="primary" data-promote="${esc(id)}">Promote winner</button>` : ""}
+      </div>
+      ${table(["Version", "Model", "Accuracy", "p50 latency", "Cost / case", "Errors"],
+        cells.map((c) => [`v${esc(c.version)}`, `<span class="mono">${esc(c.model)}</span>`, fmtPct(c.accuracy), fmtMs(c.p50_latency_ms),
+          fmtInr(c.cost_per_case_inr), esc(c.errors)]))}
+      <p class="hint" style="margin-top:12px">${esc(r.report.note || "")}</p>`;
+    const promote = document.querySelector("[data-promote]");
+    if (promote) promote.onclick = async () => {
+      try { const out = await api(`/api/admin/evals/runs/${encodeURIComponent(id)}/promote-winner`, {method: "POST"}); toast("Promoted " + out.promoted); }
+      catch (e) { toast(e.message, true); }
+    };
+  }
+
+  async function loadProviders() {
+    const d = await api("/api/admin/providers");
+    renderProviders(d.providers, $("provTable"));
+  }
+
+  async function runSelfTest(target) {
+    target.innerHTML = '<p class="empty">Running checks…</p>';
+    try {
+      const d = await api("/api/admin/self-test", {method: "POST"});
+      target.innerHTML = table(["Check", "Result", "Detail"], d.checks.map((c) => [
+        esc(c.name),
+        c.status === "pass" ? pill("green", "ok") : c.status === "fail" ? pill("red", "bad") : pill("skipped", "skip"),
+        esc(c.detail)]));
+    } catch (e) { target.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+  }
+
+  async function redact(input, out) {
+    try {
+      const d = await api("/api/admin/redact", {method: "POST", body: {text: input.value}});
+      out.textContent = d.redacted + "\n\nfound: " + (d.found.join(", ") || "nothing");
+    } catch (e) { toast(e.message, true); }
+  }
+
+  document.querySelectorAll("nav a").forEach((a) => a.addEventListener("click", (e) => {
+    e.preventDefault(); history.replaceState(null, "", "#" + a.dataset.view); show(a.dataset.view);
+  }));
+  $("saveToken").onclick = () => {
+    token = $("token").value.trim();
+    sessionStorage.setItem("tomatoAdminToken", token);
+    toast(token ? "Unlocked for this browser session" : "Locked");
+    show((location.hash || "#overview").slice(1));
+  };
+  $("token").value = token;
+  $("createTeamBtn").onclick = async () => {
+    const payload = {
+      name: $("tName").value.trim(), rpm: Number($("tRpm").value || 60), policy: $("tPolicy").value,
+      budget_inr: $("tBudget").value === "" ? null : Number($("tBudget").value),
+      budget_tokens: $("tTokens").value === "" ? null : Number($("tTokens").value),
+      blocked_topics: $("tTopics").value.split(",").map((s) => s.trim()).filter(Boolean),
+    };
+    try {
+      const d = await api("/api/admin/teams", {method: "POST", body: payload});
+      $("newKey").style.display = "block";
+      $("newKey").textContent = "Team " + d.team.id + "\nAPI key (shown once):\n" + d.api_key;
+      toast("Team created");
+      loadTeams();
+    } catch (e) { toast(e.message, true); }
+  };
+  $("pLoad").onclick = loadPrompts;
+  $("pCreate").onclick = async () => {
+    try {
+      const d = await api(`/api/admin/prompts/${encodeURIComponent($("pName").value.trim())}/versions`, {method: "POST", body: {template: $("pTemplate").value}});
+      toast(`Saved v${d.version}`); loadPrompts();
+    } catch (e) { toast(e.message, true); }
+  };
+  $("pPromote").onclick = async () => {
+    try {
+      await api(`/api/admin/prompts/${encodeURIComponent($("pName").value.trim())}/promote`, {method: "POST", body: {version: Number($("pPromoteVersion").value)}});
+      toast("Promoted, no deploy needed"); loadPrompts();
+    } catch (e) { toast(e.message, true); }
+  };
+  $("pRollback").onclick = async () => {
+    try {
+      const d = await api(`/api/admin/prompts/${encodeURIComponent($("pName").value.trim())}/rollback`, {method: "POST"});
+      toast("Rolled back to v" + d.active_version); loadPrompts();
+    } catch (e) { toast(e.message, true); }
+  };
+  $("eRun").onclick = async () => {
+    try {
+      const d = await api("/api/admin/evals/runs", {method: "POST", body: {
+        prompt_name: $("eName").value.trim(),
+        versions: $("eVersions").value.split(",").map((s) => Number(s.trim())).filter(Boolean),
+        models: $("eModels").value.split(",").map((s) => s.trim()).filter(Boolean),
+        dataset: $("eDataset").value,
+        variables: {limit: 5000, window_days: 7},
+      }});
+      toast("Queued " + d.run_id); loadEvalRuns();
+    } catch (e) { toast(e.message, true); }
+  };
+  $("killBtn").onclick = async () => {
+    try { await api(`/api/admin/providers/${encodeURIComponent($("killName").value)}/kill`, {method: "POST", body: {seconds: Number($("killSeconds").value)}}); toast("Provider killed for " + $("killSeconds").value + " s"); load("pain"); }
+    catch (e) { toast(e.message, true); }
+  };
+  $("reviveBtn").onclick = async () => {
+    try { await api(`/api/admin/providers/${encodeURIComponent($("killName").value)}/kill`, {method: "DELETE"}); toast("Provider revived"); load("pain"); }
+    catch (e) { toast(e.message, true); }
+  };
+  $("piiBtn").onclick = () => redact($("piiInput"), $("piiOut"));
+  $("piiBtn2").onclick = () => redact($("piiInput2"), $("piiOut2"));
+  $("selfTestBtn").onclick = () => runSelfTest($("selfTestOut"));
+  $("selfTestBtn2").onclick = () => runSelfTest($("selfTestOut2"));
+
+  const start = (location.hash || "#overview").slice(1);
+  show(document.getElementById("view-" + start) ? start : "overview");
+  setInterval(() => { const v = document.querySelector("section.active").id.replace("view-", ""); if (v === "overview" || v === "pain" || v === "providers") load(v); }, 10000);
+})();
+</script>
+</body>
+</html>
