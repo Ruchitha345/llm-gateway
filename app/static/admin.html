@@ -64,6 +64,12 @@
   .toast.error { background: var(--bad); }
   .empty { color: var(--muted); padding: 18px 0; }
   pre { background: #0f1620; color: #dbe4ef; padding: 12px; border-radius: 10px; overflow: auto; font-size: 12px; }
+  .banner { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--brand);
+            border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px 22px; margin-bottom: 22px; }
+  .banner h1 { margin-bottom: 6px; }
+  .banner p { margin: 0; color: var(--muted); max-width: 760px; line-height: 1.5; }
+  .section-title { font-size: 16px; margin: 0 0 4px; }
+  .muted { color: var(--muted); }
   @media (max-width: 860px) { nav { display: none; } main { padding: 16px; } }
 </style>
 </head>
@@ -80,6 +86,7 @@
 <div class="layout">
 <nav>
   <a href="#overview" data-view="overview" class="active">Overview</a>
+  <a href="#try" data-view="try">Try it</a>
   <a href="#pain" data-view="pain">Pain → Proof</a>
   <a href="#teams" data-view="teams">Teams &amp; keys</a>
   <a href="#prompts" data-view="prompts">Prompt registry</a>
@@ -91,8 +98,17 @@
 <main>
 
 <section id="view-overview" class="active">
-  <h1>Overview</h1>
-  <p class="sub">Last hour, from the trace pipeline. Latency is end to end through the gateway.</p>
+  <div class="banner">
+    <h1>Tomato AI Platform</h1>
+    <p>One OpenAI-compatible endpoint in front of your LLM providers. Teams get routing, fallbacks,
+    INR budgets, a semantic cache, PII redaction, versioned prompts, evals and traces, without changing their code.</p>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" onclick="show('try')">Send a test request</button>
+      <span class="muted">Endpoint: <code class="mono">POST /v1/chat/completions</code></span>
+    </div>
+  </div>
+  <h2 class="section-title">Last hour</h2>
+  <p class="sub">From the trace pipeline. Latency is end to end through the gateway. Numbers stay at a dash until traffic arrives.</p>
   <div class="grid">
     <div class="card"><div class="label">Requests</div><div class="stat" id="kRequests">–</div></div>
     <div class="card"><div class="label">p50 latency</div><div class="stat" id="kP50">–</div></div>
@@ -245,6 +261,27 @@
   <h1>Self-test</h1>
   <p class="sub">Contract checks against this deployment. Checks needing EVAL_HOOKS are skipped when it is off.</p>
   <div class="card"><div class="row" style="margin-bottom:12px"><button class="primary" id="selfTestBtn2">Run self-test</button></div><div id="selfTestOut2"></div></div>
+</section>
+<section id="view-try">
+  <h1>Try it</h1>
+  <p class="sub">Sends a real chat request through the gateway with a team key and shows what the platform added.</p>
+  <div class="grid" style="grid-template-columns: 1fr 1fr;">
+    <div class="card stack">
+      <div class="field"><label for="tryKey">Team API key</label>
+        <input id="tryKey" type="password" placeholder="tk_… (from Teams &amp; keys, or POST /api/eval/team)" autocomplete="off"></div>
+      <div class="field"><label for="tryModel">Routing</label>
+        <select id="tryModel"><option value="auto">auto (the team's policy chooses)</option></select></div>
+      <div class="field"><label for="tryMsg">Message</label>
+        <textarea id="tryMsg">My order ORD-201 arrived damaged. Can I get a refund?</textarea></div>
+      <div class="row"><button class="primary" id="tryBtn">Send</button><span class="muted" id="tryStatus"></span></div>
+    </div>
+    <div class="card stack">
+      <div class="label">Reply</div>
+      <pre id="tryReply">No request sent yet.</pre>
+      <div class="label">Platform headers</div>
+      <table><tbody id="tryHeaders"><tr><td class="muted">Shown after the first request.</td></tr></tbody></table>
+    </div>
+  </div>
 </section>
 </main>
 </div>
@@ -491,6 +528,28 @@
   show(document.getElementById("view-" + start) ? start : "overview");
   setInterval(() => { const v = document.querySelector("section.active").id.replace("view-", ""); if (v === "overview" || v === "pain" || v === "providers") load(v); }, 10000);
 })();
+  const TRY_HEADERS = ["x-tomato-provider", "x-tomato-cost-inr", "x-tomato-cache", "x-tomato-prompt-version", "x-tomato-trace-id", "x-tomato-fallbacks"];
+  $("tryBtn").onclick = async () => {
+    const key = $("tryKey").value.trim();
+    const content = $("tryMsg").value.trim();
+    if (!key || !content) { toast("Enter a team key and a message", true); return; }
+    $("tryBtn").disabled = true; $("tryStatus").textContent = "Sending…";
+    try {
+      const res = await fetch("/v1/chat/completions", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + key },
+        body: JSON.stringify({ model: $("tryModel").value, messages: [{ role: "user", content }] }),
+      });
+      const text = await res.text();
+      let reply = text;
+      try { reply = JSON.parse(text).choices?.[0]?.message?.content ?? text; } catch (_) { /* keep raw body */ }
+      $("tryReply").textContent = res.ok ? reply : `HTTP ${res.status}\n${text}`;
+      $("tryHeaders").innerHTML = TRY_HEADERS.map((h) =>
+        `<tr><td class="mono">${h}</td><td class="mono">${esc(res.headers.get(h) ?? "–")}</td></tr>`).join("");
+      $("tryStatus").textContent = res.ok ? "Done" : "Request failed";
+    } catch (e) { toast(e.message, true); $("tryStatus").textContent = ""; }
+    finally { $("tryBtn").disabled = false; }
+  };
 </script>
 </body>
 </html>
