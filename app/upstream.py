@@ -130,7 +130,8 @@ class UpstreamClient:
 
     @staticmethod
     def _headers(provider: ProviderConfig) -> dict[str, str]:
-        headers = {"content-type": "application/json"}
+        # The stream is relayed byte for byte, so ask for an uncompressed body.
+        headers = {"content-type": "application/json", "accept-encoding": "identity"}
         if provider.api_key:  # local mocks run without a key; an empty Bearer value is an illegal header
             headers["authorization"] = f"Bearer {provider.api_key}"
         return headers
