@@ -18,10 +18,10 @@ against the brief before submitting (see `SUBMISSION.md`).
 | M8 | Evals and traces: eval runner and worker, trace stream with batched writes and DLQ | `app/evals.py`, `app/eval_runner.py`, `app/eval_worker.py`, `app/tracing.py`, `app/trace_worker.py` | `tests/test_prompts_traces_agent_evals.py`; live eval run | done |
 | Agent | Refund agent that calls models only through the gateway | `app/agent.py`, `scripts/run_refund_agent.py` | agent tests in `tests/test_prompts_traces_agent_evals.py`; live run of 3 scenarios | done |
 | G1 | Admin console: teams, keys, budgets, policies, prompts, traces, Pain→Proof | `app/static/admin.html`, `app/admin.py` | live self-test 8/8 on the running gateway; admin routes exercised in the live eval run | done |
-| G2 | 50 concurrent streams; gateway overhead p95 under 50 ms | `scripts/loadtest.py`, `docs/LOAD_TEST_RESULTS.json` | 3 measured runs: 96.74 / 50.95 / 106.32 ms overhead p95 | measured-miss (0 of 3 runs met the target) |
-| G3 | Shadow traffic | none | none | missing |
-| Bonus | A/B routing | none | none | missing |
-| Bonus | MCP server | none | none | missing |
+| G2 | 50 concurrent streams; gateway overhead p95 under 50 ms | `scripts/loadtest.py`, `docs/LOAD_TEST_RESULTS.json`, in-memory key cache in `app/control.py` | After the changes: 47.86 / 46.99 / 45.23 ms (before: 96.74 / 50.95 / 106.32 ms) | met in 3 of 3 runs on a shared sandbox; not a production figure |
+| G3 | Shadow traffic | `app/shadow.py`, sampled replay in `app/gateway.py`, `GET /api/admin/shadow`, admin section | `tests/test_shadow_flow.py`, `tests/test_shadow_ab.py` | built (sampled, background, not budgeted) |
+| Bonus | A/B routing | `apply_ab` in `app/routing.py`, `x-tomato-variant` header | `tests/test_shadow_ab.py` | built |
+| Bonus | MCP server | `scripts/mcp_server.py` (stdio JSON-RPC, tools `tomato_chat` and `tomato_health`) | `tests/test_mcp.py`; checked live against the gateway | built |
 | Stand-out | Pain→Proof page, response headers, golden set, promote-winner | `app/static/admin.html`, `app/golden.py`, `app/gateway.py` | live eval run `run_d3172ce4ff`; response headers in smoke test | done |
 | Contract | `X-Tomato-Chaos` header forces a provider failure | `app/gateway.py` | `tests/smoke.sh` chaos check; `tests/test_contract.py` | done |
 | Contract | `"model": "auto"` routing | `app/routing.py` | `tests/test_routing.py`; smoke auto-routing check | done |
@@ -31,7 +31,7 @@ against the brief before submitting (see `SUBMISSION.md`).
 
 ## Test totals
 
-140 passed (`pytest -q`). Per file: test_cache 10, test_contract 30, test_guardrails 23, test_limits 9,
+155 passed (`pytest -q`). Per file: test_cache 10, test_contract 30, test_guardrails 23, test_limits 9,
 test_prompts_traces_agent_evals 33, test_resilience 19, test_routing 7, test_streams 9.
 `ruff check .` is clean and `ruff format --check .` reports all 40 files formatted.
 

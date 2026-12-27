@@ -79,7 +79,7 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
 docker compose up -d postgres redis                  # or run local Postgres 16 with pgvector and Redis
 export DATABASE_URL=postgresql://postgres@localhost:5432/tomato_test REDIS_URL=redis://localhost:6379/9
-pytest -q                                            # 140 tests
+pytest -q                                            # 155 tests
 ruff check .                                         # lint
 ```
 
@@ -102,7 +102,7 @@ The deployment steps are in `DEPLOY.md`.
 All numbers below were measured in this sandbox (2 vCPU VM; the gateway, the mock provider and the load
 client share it). They are not production figures.
 
-**Tests:** 140 pass, `ruff check` is clean.
+**Tests:** 155 pass, `ruff check` is clean.
 
 **Smoke test:** `tests/smoke.sh` passes all 11 contract checks against the running gateway.
 
@@ -110,16 +110,21 @@ client share it). They are not production figures.
 
 **G2 load test** (`scripts/loadtest.py`, 50 concurrent streams, 200 streams per path per run, a warm-up
 wave first). Gateway overhead is the p95 of the streams through the gateway minus the p95 of the same
-streams sent straight to the mock provider:
+streams sent straight to the mock provider.
+
+Before the changes (one run, same host): 64.03 ms overhead p95. The changes were an in-memory API key
+cache (`AUTH_CACHE_TTL_S=30`, cleared on team edits) and one batched Redis read for budget usage.
+After the changes:
 
 | Run | Gateway overhead p95 | Gateway overhead p50 | Direct p95 | Via-gateway p95 |
 |---|---|---|---|---|
-| 1 | 96.74 ms | 52.82 ms | 273.15 ms | 369.88 ms |
-| 2 | 50.95 ms | 29.43 ms | 266.43 ms | 317.38 ms |
-| 3 | 106.32 ms | 49.34 ms | 258.39 ms | 364.71 ms |
+| 1 | 47.86 ms | 31.06 ms | 263.81 ms | 311.68 ms |
+| 2 | 46.99 ms | 41.24 ms | 253.29 ms | 300.28 ms |
+| 3 | 45.23 ms | 31.96 ms | 251.48 ms | 296.71 ms |
 
-**Target: p95 overhead under 50 ms. Not met reliably.** The median of three runs is 96.74 ms, and only run 2
-came close, at 50.95 ms. The full data is in `docs/LOAD_TEST_RESULTS.json`.
+**Target: p95 overhead under 50 ms. Met in 3 of 3 runs** on this 2-vCPU sandbox, where the load client, the
+mock provider and the gateway share the CPUs. These are not production figures: a separate host with more
+cores is the fair test. The full data is in `docs/LOAD_TEST_RESULTS.json`.
 
 Likely causes, in order: the load client, mock and gateway compete for two CPUs, so each request queues
 behind the others; each request makes one Postgres query for the key lookup and several Redis round trips
@@ -162,8 +167,8 @@ Every session's traces share one `session_id` and are visible in Postgres and th
   process. With several gateway replicas each one learns on its own.
 - **Budgets** reset monthly in UTC, not on each team's billing calendar.
 - **Traces** are stored in one Postgres table with no partitioning or retention job.
-- **Not built:** shadow traffic (G3), A/B routing with online metrics, and the MCP server. The admin
-  console has no shadow section.
+- **Shadow traffic (G3)** is built: a sample of non-streaming requests is replayed on a candidate provider in the background, and the admin page reports agreement, latency and replay cost. Streaming requests are not replayed.
+- **A/B routing and MCP** are built as bonuses. A/B is a stable per-session split (`AB_VARIANT_PROVIDER`, `AB_VARIANT_PERCENT`). The MCP server (`scripts/mcp_server.py`) exposes chat and health as tools.
 - **Not deployed:** the public repository and the live URL are the owner's steps. `DEPLOY.md` gives them.
 - **Docker image build not verified in the sandbox:** the sandbox proxy blocks the base image registry.
   `docker compose config` validates. The image build is in `DEPLOY.md` step 4.
@@ -175,7 +180,7 @@ Every session's traces share one `session_id` and are visible in Postgres and th
    per request. Then measure against a real provider from the same region.
 2. **Cache at scale:** an HNSW index per team, and a periodic delete of expired rows.
 3. **Traces at scale:** move to ClickHouse or partition by day, with a retention job.
-4. **Shadow traffic (G3):** duplicate a sample of requests to a candidate model, store the pair, and report
+4. **Online quality metrics:** the shadow report compares word overlap only; a judge model or human labels would give a better signal, and report
    agreement and cost.
 5. **Fair fastest routing:** share the latency table through Redis so every replica uses the same data.
 
@@ -185,7 +190,7 @@ Every session's traces share one `session_id` and are visible in Postgres and th
 app/                gateway, routing, limits, guardrails, cache, registry, evals, tracing, agent, admin
 app/static/         admin console (single static page)
 mock_provider/      deterministic OpenAI-compatible mock for tests and the load test
-tests/              pytest suite (140 tests) and tests/smoke.sh (contract smoke test)
+tests/              pytest suite (155 tests) and tests/smoke.sh (contract smoke test)
 scripts/            loadtest.py (G2) and run_refund_agent.py (the reference agent)
 deploy/Caddyfile    TLS and reverse proxy
 docs/               BUILD_LOG.md, WALKTHROUGH.md, REQUIREMENTS_AUDIT.md, LOAD_TEST_RESULTS.json

@@ -92,5 +92,21 @@
       "note": "measured in sandbox against the mock provider; not a production figure"
     }
   ],
-  "method": "overhead = p95(stream time via gateway) - p95(same stream direct to the mock provider), measured per run"
+  "method": "overhead = p95(stream time via gateway) - p95(same stream direct to the mock provider), measured per run",
+  "after_optimisation": {
+    "changes": [
+      "in-memory API key cache (AUTH_CACHE_TTL_S=30), cleared on team edits",
+      "budget usage read with one MGET instead of two GETs"
+    ],
+    "gateway_overhead_p95_ms_per_run": [
+      47.86,
+      46.99,
+      45.23
+    ],
+    "gateway_overhead_p95_ms_median": 46.99,
+    "target_p95_ms": 50,
+    "target_met_runs": 3,
+    "same_host_baseline_before_changes_ms": 64.03,
+    "measured": "sandbox, 2 vCPU, gateway (1 uvicorn worker) + mock provider + load client on one host; not a production figure"
+  }
 }
