@@ -40,13 +40,17 @@ async def require_admin(request: Request) -> None:
     supplied = (
         request.headers.get("x-admin-token") or bearer_token(request.headers.get("authorization")) or ""
     )
-    if not digests_equal(supplied, expected):
-        raise ApiError(
-            401,
-            "invalid_admin_token",
-            "admin token missing or wrong",
-            error_type="authentication_error",
-        )
+    if digests_equal(supplied, expected):
+        return
+    viewer = services_of(request).settings.viewer_token
+    if viewer and request.method == "GET" and digests_equal(supplied, viewer):
+        return
+    raise ApiError(
+        401,
+        "invalid_admin_token",
+        "admin token missing or wrong",
+        error_type="authentication_error",
+    )
 
 
 class TeamIn(BaseModel):
@@ -378,7 +382,9 @@ async def self_test_route(request: Request) -> dict[str, Any]:
 async def shadow_route(request: Request, hours: int = 24) -> dict[str, Any]:
     """Agreement and cost of the shadow candidate over the last N hours (1 to 720)."""
     services = services_of(request)
-    return await shadow.summary(services.pool, max(1, min(hours, 720)))
+    result = await shadow.summary(services.pool, max(1, min(hours, 720)))
+    result["configured_provider"] = services.settings.shadow_provider
+    return result
 
 
 def _actor(request: Request) -> str:

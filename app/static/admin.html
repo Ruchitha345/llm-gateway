@@ -381,7 +381,8 @@
     $("shSim").textContent = s.avg_similarity == null ? "" : "Average overlap " + fmtPct(s.avg_similarity);
     $("shP50").textContent = fmtMs(s.shadow_p50_ms);
     $("shCost").textContent = "Replay cost " + fmtInr(s.shadow_cost_inr);
-    $("shPair").textContent = s.primary_provider ? s.primary_provider + " → " + s.shadow_provider : "Off";
+    $("shPair").textContent = s.primary_provider ? s.primary_provider + " → " + s.shadow_provider
+      : (s.configured_provider ? "→ " + s.configured_provider : "Off");
   }
 
   async function loadPain() {
