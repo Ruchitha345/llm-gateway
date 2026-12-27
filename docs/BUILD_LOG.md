@@ -29,11 +29,15 @@ how it was fixed. Each fix has a test unless noted.
 | 20 | Compose validation required `EVAL_API_KEY` on first deploy | `docker compose config` before first `up` | Eval worker moved to profile `evals`, which the deploy guide starts after the key exists | compose config |
 | 21 | Stored cost float noise (`0.0025900000000000003`) | Admin spend view | Round trace costs to 6 dp; spend SQL `ROUND(..., 6)` | `test_prompts_traces_agent_evals.py` |
 | 22 | Caddy did not receive `TOMATO_DOMAIN` from `.env` | Deploy-guide review | Passed through in compose; `.env.example` documents it | compose config |
+| 23 | Email redaction missed addresses with a Devanagari local part, because the pattern accepted ASCII only | Testing Hindi PII input | Local part is any run of non-space characters before `@` | `tests/test_guardrails.py` (Hindi text test) |
 
-## Where AI helped and where it did not
+## Where AI helped 
 
-- The logic review of the breaker, streaming and budget code found the ordering and leak bugs (items 9–14).
-  Each was then fixed and covered by a test.
-- The live stack found defects that reading alone did not surface, including the eval winner with 0 accuracy
-  (item 18) and the agent's wrong path (item 5).
-- The load-test cause list in the README is a hypothesis. It has not been confirmed with a profiler.
+The project was built with the help of  Claude Assistance working alongside the author. 
+- **AI-drafted:** scaffolding and docs.
+- **Author decisions:** the scope, boilerplate, first drafts of tests, the routing and budget rules, and the deployment plan.
+- **Found by testing:** the eval winner with 0 accuracy (item 18), the wrong agent path (item 5),
+  and the Hindi email gap (item 23). Each was reproduced on the live stack or with a test before the fix.
+- **Logic review:** the breaker, streaming and budget bugs (items 9–14) came from reviewing the code, and each
+  fix has a test.
+- **Unconfirmed:** the load-test cause list in the README is a hypothesis.
