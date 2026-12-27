@@ -29,6 +29,9 @@ def services_of(request: Request) -> Services:
 
 
 async def require_admin(request: Request) -> None:
+    # Read-only pages are public. Anything that changes state needs the admin token.
+    if request.method == "GET":
+        return
     expected = services_of(request).settings.admin_token
     if not expected:
         raise ApiError(
@@ -176,9 +179,7 @@ async def rollback_route(name: str, request: Request) -> dict[str, Any]:
     return {"name": name, "active_version": version}
 
 
-@router.get("/dashboard", dependencies=[Depends(require_admin)])
-async def dashboard_route(request: Request) -> dict[str, Any]:
-    services = services_of(request)
+async def _hour_stats(services: Services) -> dict[str, Any]:
     row = await services.pool.fetchrow(
         """SELECT COUNT(*) AS requests,
                   percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) AS p50_ms,
@@ -194,10 +195,22 @@ async def dashboard_route(request: Request) -> dict[str, Any]:
         "p95_ms": _num(row["p95_ms"]),
         "error_rate": _num(row["error_rate"]),
         "cache_hit_rate": _num(row["cache_hit_rate"]),
-        "spend_by_team": await _spend_by_team(services),
         "breakers": {name: b.snapshot() for name, b in services.gateway.breakers.items()},
         "note": "breaker states are for the gateway instance that served this request",
     }
+
+
+@router.get("/overview")
+async def overview_route(request: Request) -> dict[str, Any]:
+    """Public, read-only overview: the same figures as the dashboard, with no token needed."""
+    services = services_of(request)
+    return {**await _hour_stats(services), "spend_by_team": await _spend_by_team(services)}
+
+
+@router.get("/dashboard", dependencies=[Depends(require_admin)])
+async def dashboard_route(request: Request) -> dict[str, Any]:
+    services = services_of(request)
+    return {**await _hour_stats(services), "spend_by_team": await _spend_by_team(services)}
 
 
 @router.get("/pain-proof", dependencies=[Depends(require_admin)])

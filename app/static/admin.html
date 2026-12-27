@@ -346,7 +346,6 @@
   }
 
   async function load(view) {
-    if (!token) return;
     try {
       if (view === "overview") await loadOverview();
       if (view === "pain") await loadPain();
@@ -359,18 +358,19 @@
   }
 
   async function loadOverview() {
-    const d = await api("/api/admin/dashboard");
+    // Public: anyone who opens the link sees these figures, no token needed.
+    const d = await api("/api/admin/overview");
     $("kRequests").textContent = d.requests;
     $("kP50").textContent = fmtMs(d.p50_ms);
     $("kP95").textContent = fmtMs(d.p95_ms);
     $("kErr").textContent = fmtPct(d.error_rate);
     $("kCache").textContent = fmtPct(d.cache_hit_rate);
+    $("breakerTable").innerHTML = table(["Provider", "State", "Window error rate"],
+      Object.entries(d.breakers).map(([n, b]) => [esc(n), breakerPill(b.state), fmtPct(b.window_error_rate)]));
     const teams = [...d.spend_by_team].sort((a, b) => (b.spend_inr || 0) - (a.spend_inr || 0));
     const top = teams.slice(0, 8).map((s) => [esc(s.team_name), fmtInr(s.spend_inr)]);
     if (teams.length > 8) top.push([`<span class="muted">+ ${teams.length - 8} more teams</span>`, ""]);
     $("spendTable").innerHTML = table(["Team", "Spend"], top);
-    $("breakerTable").innerHTML = table(["Provider", "State", "Window error rate"],
-      Object.entries(d.breakers).map(([n, b]) => [esc(n), breakerPill(b.state), fmtPct(b.window_error_rate)]));
   }
 
   async function loadExperiments() {
