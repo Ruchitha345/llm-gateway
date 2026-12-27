@@ -110,7 +110,7 @@ async def init_schema(pool: asyncpg.Pool, cache_dim: int | None = None) -> None:
             await conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
             current = await conn.fetchval(
                 "SELECT format_type(atttypid, atttypmod) FROM pg_attribute "
-                "WHERE attrelid = 'cache_entries'::regclass AND attname = 'embedding'"
+                "WHERE attrelid = to_regclass('cache_entries') AND attname = 'embedding'"
             )
             # Only the gateway passes its embedder's size. Workers pass nothing and never drop the table.
             if cache_dim is not None and current is not None and current != f"vector({cache_dim})":
