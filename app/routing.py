@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
 
 from app.config import ProviderConfig
@@ -47,3 +48,25 @@ def order_candidates(
     if not pin:
         return ordered
     return pin + [p for p in ordered if p not in pin]
+
+
+def ab_bucket(session_id: str) -> int:
+    """Stable 0-99 bucket for a session, so one session always stays in the same arm."""
+    return int(hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:8], 16) % 100
+
+
+def apply_ab(
+    ordered: list[ProviderConfig],
+    variant: str,
+    percent: float,
+    session_id: str,
+) -> tuple[list[ProviderConfig], str]:
+    """A/B split for 'auto' requests. Returns the order and the arm: 'B' when the variant provider is
+    promoted to the front for this session, 'A' for the normal policy order, '' when the split is off."""
+    if not variant or percent <= 0:
+        return ordered, ""
+    if ab_bucket(session_id) < percent:
+        front = [p for p in ordered if p.name == variant]
+        if front:
+            return front + [p for p in ordered if p.name != variant], "B"
+    return ordered, "A"

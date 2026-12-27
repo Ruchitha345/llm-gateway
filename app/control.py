@@ -124,3 +124,31 @@ async def update_team(pool: asyncpg.Pool, team_id: str, changes: dict[str, Any])
     values = list(changes.values())
     row = await pool.fetchrow(f"UPDATE teams SET {assignments} WHERE id = $1 RETURNING *", team_id, *values)
     return _team(row) if row else None
+
+
+class AuthCache:
+    """Keeps recent key lookups in memory so most requests skip the control-plane query.
+
+    Entries expire after `ttl_s`, and admin edits to a team clear the whole cache, so a budget or rate
+    change takes effect at once on the node that made it and within `ttl_s` on the others.
+    """
+
+    def __init__(self, ttl_s: float = 30.0, max_entries: int = 10_000) -> None:
+        self._ttl = ttl_s
+        self._max = max_entries
+        self._items: dict[str, tuple[float, AuthedKey]] = {}
+
+    def get(self, token_digest: str, now: float) -> AuthedKey | None:
+        item = self._items.get(token_digest)
+        if item is None or item[0] <= now:
+            self._items.pop(token_digest, None)
+            return None
+        return item[1]
+
+    def put(self, token_digest: str, key: AuthedKey, now: float) -> None:
+        if len(self._items) >= self._max:
+            self._items.clear()  # simple bound; refilling from the database is cheap
+        self._items[token_digest] = (now + self._ttl, key)
+
+    def clear(self) -> None:
+        self._items.clear()

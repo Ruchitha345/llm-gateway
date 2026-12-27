@@ -48,6 +48,12 @@ class Settings:
     trace_stream_maxlen: int
     stream_unread_timeout_s: float
     db_pool_max: int
+    shadow_provider: str  # empty means shadow traffic is off
+    shadow_sample: float  # share of eligible requests replayed in the background
+    ab_variant_provider: str  # A/B test: this provider is tried first for a share of sessions
+    ab_variant_percent: float  # 0 turns the A/B split off
+    auth_cache_ttl_s: float
+    cache_embedder: str  # 'hash' (offline stand-in) or 'minilm' (local sentence-transformers)
 
 
 def _get(env: Mapping[str, str], key: str, default: str = "") -> str:
@@ -114,4 +120,10 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         trace_stream_maxlen=_int(env, "TRACE_STREAM_MAXLEN", 100_000),
         stream_unread_timeout_s=_float(env, "STREAM_UNREAD_TIMEOUT_S", 30.0),
         db_pool_max=_int(env, "DB_POOL_MAX", 20),
+        shadow_provider=_get(env, "SHADOW_PROVIDER").lower(),
+        shadow_sample=_float(env, "SHADOW_SAMPLE", 0.2),
+        ab_variant_provider=_get(env, "AB_VARIANT_PROVIDER").lower(),
+        ab_variant_percent=_float(env, "AB_VARIANT_PERCENT", 0.0),
+        auth_cache_ttl_s=_float(env, "AUTH_CACHE_TTL_S", 30.0),
+        cache_embedder=_get(env, "CACHE_EMBEDDER", "hash").lower(),
     )

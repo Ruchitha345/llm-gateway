@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
+from app import shadow
 from app.auth import bearer_token, digests_equal
 from app.control import create_key, create_team, get_team, list_teams, update_team
 from app.errors import ApiError
@@ -126,6 +127,7 @@ async def patch_team_route(team_id: str, payload: TeamPatch, request: Request) -
         raise ApiError(400, "invalid_update", str(exc)) from exc
     if team is None:
         raise ApiError(404, "team_not_found", f"no team {team_id}")
+    services.auth_cache.clear()  # new budgets and limits apply at once on this node
     return _team_json(team)
 
 
@@ -370,6 +372,13 @@ async def self_test_route(request: Request) -> dict[str, Any]:
     from app.selftest import run_self_test
 
     return {"checks": await run_self_test(request.app)}
+
+
+@router.get("/shadow", dependencies=[Depends(require_admin)])
+async def shadow_route(request: Request, hours: int = 24) -> dict[str, Any]:
+    """Agreement and cost of the shadow candidate over the last N hours (1 to 720)."""
+    services = services_of(request)
+    return await shadow.summary(services.pool, max(1, min(hours, 720)))
 
 
 def _actor(request: Request) -> str:

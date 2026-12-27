@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import random
 import re
 import time
 import uuid
@@ -22,6 +23,7 @@ import asyncpg
 import redis.asyncio as redis
 from jsonschema import Draft202012Validator, SchemaError
 
+from app import shadow
 from app.cache import SemanticCache, cache_key
 from app.config import ProviderConfig, Settings
 from app.control import AuthedKey, Team
@@ -44,7 +46,7 @@ from app.limits import (
 from app.pricing import cost_inr, estimate_tokens, max_out_for_budget, to_micro, worst_case_inr
 from app.registry import PromptRegistry, render, version_id
 from app.resilience import CircuitBreaker, backoff_delay
-from app.routing import LatencyTracker, order_candidates
+from app.routing import LatencyTracker, apply_ab, order_candidates
 from app.tracing import TracePublisher
 from app.upstream import RETRYABLE, Attempt, OpenStream, UpstreamClient, UsageScanner
 
@@ -100,6 +102,7 @@ class RequestState:
     cache_hit: bool = False
     provider: str | None = None
     model: str | None = None
+    variant: str = ""  # A/B arm: A, B, or empty when the split is off
     tokens_in: int = 0
     tokens_out: int = 0
     cost_inr: float = 0.0
@@ -211,8 +214,11 @@ class Gateway:
         registry: PromptRegistry,
         upstream: UpstreamClient,
         tracer: TracePublisher,
+        pool: asyncpg.Pool | None = None,
     ) -> None:
         self._s = settings
+        self._pool = pool
+        self._background: set[asyncio.Task[None]] = set()
         self._redis = redis_client
         self._limiter = limiter
         self._cache = cache
@@ -346,9 +352,15 @@ class Gateway:
         ]
         return messages, version_id(name, version)
 
-    def _candidates(self, team: Team, request: ChatRequest) -> list[ProviderConfig]:
+    def _candidates(self, state: RequestState, request: ChatRequest) -> list[ProviderConfig]:
         pinned = None if request.model == "auto" else request.model
-        return order_candidates(self._s.providers, team.policy, self.latency, pinned)
+        ordered = order_candidates(self._s.providers, state.team.policy, self.latency, pinned)
+        if pinned is not None:
+            return ordered
+        ordered, state.variant = apply_ab(
+            ordered, self._s.ab_variant_provider, self._s.ab_variant_percent, state.session_id
+        )
+        return ordered
 
     async def _complete(
         self, state: RequestState, request: ChatRequest, chaos: str | None, no_cache: bool
@@ -359,7 +371,7 @@ class Gateway:
             hit = await self._cache_lookup(state, prepared)
             if hit is not None:
                 return hit
-        candidates = self._candidates(state.team, request)
+        candidates = self._candidates(state, request)
         calls = 2 if request.schema is not None else 1  # a schema request may need one repair call
         max_out, reservation = await self._reserve_budget(state.team, candidates, prepared, calls, request)
         try:
@@ -385,10 +397,89 @@ class Gateway:
             await self._cache.store(
                 state.team.id, prepared.cache_key, prepared.clean_text, prepared.entity, data
             )
+        self._maybe_shadow(state, request, prepared, provider, data, max_out)
         return Outcome(
             json_body=data,
             headers=self._headers(state, "MISS" if cacheable else "BYPASS", cost=True),
         )
+
+    def _maybe_shadow(
+        self,
+        state: RequestState,
+        request: ChatRequest,
+        prepared: Prepared,
+        primary: ProviderConfig,
+        data: dict[str, Any],
+        max_out: int,
+    ) -> None:
+        """Sample a finished non-stream answer for a background replay on the shadow provider.
+
+        The replay never blocks or changes the client's answer, and it does not spend the team's budget.
+        """
+        shadow_name = self._s.shadow_provider
+        candidate = self._providers.get(shadow_name)
+        if candidate is None or self._pool is None or candidate.name == primary.name:
+            return
+        if random.random() >= self._s.shadow_sample:
+            return
+        task = asyncio.create_task(
+            self._run_shadow(
+                state,
+                candidate,
+                primary.name,
+                request,
+                prepared,
+                _first_content(data) or "",
+                max_out,
+            )
+        )
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+
+    async def _run_shadow(
+        self,
+        state: RequestState,
+        candidate: ProviderConfig,
+        primary_name: str,
+        request: ChatRequest,
+        prepared: Prepared,
+        primary_text: str,
+        max_out: int,
+    ) -> None:
+        started = time.monotonic()
+        error: str | None = None
+        text = ""
+        tokens_in, tokens_out = prepared.tokens_in, 0
+        try:
+            attempt = await self._upstream.complete(
+                candidate, self._payload(request, prepared.messages, max_out)
+            )
+            if attempt.ok:
+                text = _first_content(attempt.data) or ""
+                tokens_in, tokens_out = _usage(attempt.data or {}, prepared.tokens_in, text)
+            else:
+                error = attempt.failure or "unknown"
+        except Exception as exc:  # the replay must never escape into the event loop
+            error = type(exc).__name__
+        latency_ms = int((time.monotonic() - started) * 1000)
+        score = shadow.similarity(primary_text, text) if error is None else 0.0
+        row = {
+            "trace_id": state.trace_id,
+            "team_id": state.team.id,
+            "primary_provider": primary_name,
+            "shadow_provider": candidate.name,
+            "similarity": round(score, 4) if error is None else None,
+            "agree": (score >= shadow.AGREE_THRESHOLD) if error is None else None,
+            "shadow_latency_ms": latency_ms,
+            "shadow_cost_inr": cost_inr(candidate, tokens_in, tokens_out) if error is None else 0.0,
+            "shadow_error": error,
+            "shadow_preview": text[:PREVIEW_CHARS] if error is None else None,
+        }
+        try:
+            assert self._pool is not None
+            await shadow.store_run(self._pool, row)
+        except Exception:
+            log.warning("could not store shadow run", extra={"trace_id": state.trace_id}, exc_info=True)
 
     async def _repair_if_needed(
         self,
@@ -609,7 +700,7 @@ class Gateway:
 
     async def _stream(self, state: RequestState, request: ChatRequest, chaos: str | None) -> Outcome:
         prepared = await self._prepare(state, request)
-        candidates = self._candidates(state.team, request)
+        candidates = self._candidates(state, request)
         max_out, reservation = await self._reserve_budget(state.team, candidates, prepared, 1, request)
         payload = self._payload(request, prepared.messages, max_out)
         try:
@@ -726,6 +817,8 @@ class Gateway:
             "x-tomato-prompt-version": state.prompt_version or "none",
             "x-tomato-fallbacks": ",".join(state.fallbacks) or "none",
         }
+        if state.variant:
+            headers["x-tomato-variant"] = state.variant
         if cost:
             headers["x-tomato-cost-inr"] = f"{state.cost_inr:.6f}"
         return headers

@@ -16,11 +16,44 @@ import redis.asyncio as redis
 
 log = logging.getLogger("tomato.cache")
 
-DIM = 256  # must match db.CACHE_DIM
+DIM = 256  # the hashing embedder's size; the minilm embedder uses 384
 _WORD = re.compile(r"\w+")
+MINILM_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+MINILM_DIM = 384
+
+_embedder: dict[str, Any] = {"name": "hash", "model": None}
+
+
+def configure_embedder(name: str) -> int:
+    """Pick the embedder for the process and return its vector size. 'hash' is the default offline stand-in.
+    'minilm' loads a local sentence-transformers model; it needs the optional packages in the image."""
+    if name not in ("hash", "minilm"):
+        raise ValueError(f"CACHE_EMBEDDER must be hash or minilm, not {name!r}")
+    _embedder["name"] = name
+    _embedder["model"] = None
+    return DIM if name == "hash" else MINILM_DIM
+
+
+def embedder_dim() -> int:
+    return DIM if _embedder["name"] == "hash" else MINILM_DIM
 
 
 def embed(text: str) -> list[float]:
+    if _embedder["name"] == "minilm":
+        return _embed_minilm(text)
+    return _embed_hash(text)
+
+
+def _embed_minilm(text: str) -> list[float]:
+    if _embedder["model"] is None:
+        from sentence_transformers import SentenceTransformer  # optional dependency
+
+        _embedder["model"] = SentenceTransformer(MINILM_MODEL)
+    vector = _embedder["model"].encode(text, normalize_embeddings=True)
+    return [float(x) for x in vector]
+
+
+def _embed_hash(text: str) -> list[float]:
     """Signed hashing over words and word pairs, L2-normalised.
 
     This is an offline, deterministic stand-in for a neural embedding model. It is good at catching

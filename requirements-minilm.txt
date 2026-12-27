@@ -1,0 +1,3 @@
+# Optional: local embedding model for the semantic cache (CACHE_EMBEDDER=minilm).
+# Adds PyTorch, so the image gets several hundred MB larger. Build with --build-arg EMBED_MINILM=1.
+sentence-transformers==3.0.1

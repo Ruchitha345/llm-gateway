@@ -141,3 +141,19 @@ def test_repair_prompt_is_one_correctly_spaced_sentence():
     text = turns[-1]["content"]
     assert "matches the schema." in text
     assert text.startswith("Your reply failed validation: missing key.")
+
+
+def test_hindi_text_is_redacted():
+    from app.guardrails import redact_text
+
+    cases = {
+        "मेरा फ़ोन नंबर ९८७६५ ४३२१० है": "PHONE",
+        "मेरा मोबाइल ९८७६५४३२१० है": "PHONE",
+        "आधार नंबर 1234 5678 9012 है": "NUMBER",
+        "मेरा ईमेल रवि@example.com है": "EMAIL",
+        "मेरा पैन ABCDE1234F है": "PAN",
+    }
+    for text, label in cases.items():
+        result = redact_text(text)
+        assert label in result.found, (text, result)
+        assert "९८७६" not in result.text and "rav" not in result.text

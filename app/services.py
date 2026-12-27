@@ -9,6 +9,7 @@ import redis.asyncio as redis
 
 from app.cache import SemanticCache
 from app.config import Settings
+from app.control import AuthCache
 from app.gateway import Gateway
 from app.limits import Limiter
 from app.registry import PromptRegistry
@@ -27,3 +28,4 @@ class Services:
     upstream: UpstreamClient
     tracer: TracePublisher
     gateway: Gateway
+    auth_cache: AuthCache

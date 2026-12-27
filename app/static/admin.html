@@ -30,7 +30,10 @@
   button.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
   button.danger { color: var(--bad); }
   button:disabled { opacity: .5; cursor: not-allowed; }
-  nav { width: 220px; padding: 20px 14px; position: sticky; top: 61px; height: calc(100vh - 61px); }
+  nav { width: 220px; padding: 20px 14px; position: sticky; top: 61px; height: calc(100vh - 61px);
+        background: #fff; border-right: 1px solid var(--line); align-self: stretch;
+        display: flex; flex-direction: column; }
+  .nav-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
   nav a { display: block; padding: 9px 12px; border-radius: 8px; color: var(--muted); text-decoration: none;
           font-weight: 600; margin-bottom: 2px; }
   nav a.active, nav a:hover { background: #fff; color: var(--ink); box-shadow: var(--shadow); }
@@ -49,7 +52,7 @@
   th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); font-size: 13px; vertical-align: top; }
   th { color: var(--muted); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
   td code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-  .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
   .pill.ok { background: var(--ok-bg); color: var(--ok); }
   .pill.bad { background: var(--bad-bg); color: var(--bad); }
   .pill.warn { background: var(--warn-bg); color: var(--warn); }
@@ -76,12 +79,26 @@
   .section-title { font-size: 16px; margin: 0 0 4px; }
   .muted { color: var(--muted); }
   @media (max-width: 860px) { nav { display: none; } main { padding: 16px; } }
+  /* Polish: clearer hierarchy, state dots, hover feedback */
+  header { box-shadow: 0 1px 0 var(--line), 0 6px 18px rgba(16,24,40,.04); }
+  .dot { box-shadow: 0 0 0 4px #fde3dd; }
+  main { max-width: 1240px; }
+  h1 { font-size: 24px; }
+  nav a { position: relative; }
+  nav a.active::before { content: ""; position: absolute; left: -14px; top: 8px; bottom: 8px; width: 3px;
+                         border-radius: 3px; background: var(--brand); }
+  .card { transition: border-color .15s ease, box-shadow .15s ease; }
+  .card:hover { border-color: #d5dbe5; box-shadow: 0 2px 8px rgba(16,24,40,.07); }
+  .stat { font-size: 30px; font-variant-numeric: tabular-nums; }
+  tbody tr:hover td { background: #fafbfd; }
+  .pill.ok::before, .pill.bad::before, .pill.warn::before { content: "● "; font-size: 9px; vertical-align: middle; }
+  button { transition: background .12s ease, border-color .12s ease; }
+  button.primary:hover { filter: brightness(.95); }
 </style>
 </head>
 <body>
 <header>
   <div class="brand"><span class="dot"></span> Tomato AI Platform</div>
-  <span class="pill skip" id="envPill">admin</span>
   <div class="grow"></div>
   <div class="token">
     <input id="token" type="password" placeholder="Admin token" autocomplete="off" style="width:220px">
@@ -93,12 +110,14 @@
   <a href="#overview" data-view="overview" class="active">Overview</a>
   <a href="#try" data-view="try">Try it</a>
   <a href="#pain" data-view="pain">Pain → Proof</a>
+  <a href="#experiments" data-view="experiments">Shadow &amp; A/B</a>
   <a href="#teams" data-view="teams">Teams &amp; keys</a>
   <a href="#prompts" data-view="prompts">Prompt registry</a>
   <a href="#evals" data-view="evals">Evals</a>
   <a href="#providers" data-view="providers">Providers &amp; chaos</a>
   <a href="#pii" data-view="pii">PII check</a>
   <a href="#selftest" data-view="selftest">Self-test</a>
+  <div class="nav-foot"><span class="pill skip" id="envPill">admin</span></div>
 </nav>
 <main>
 
@@ -114,7 +133,7 @@
   </div>
   <h2 class="section-title">Last hour</h2>
   <p class="sub">From the trace pipeline. Latency is end to end through the gateway. Numbers stay at a dash until traffic arrives.</p>
-  <div class="grid">
+  <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));">
     <div class="card"><div class="label">Requests</div><div class="stat" id="kRequests">–</div></div>
     <div class="card"><div class="label">p50 latency</div><div class="stat" id="kP50">–</div></div>
     <div class="card"><div class="label">p95 latency</div><div class="stat" id="kP95">–</div></div>
@@ -131,19 +150,19 @@
 
 <section id="view-pain">
   <h1>Pain → Proof</h1>
-  <p class="sub">Each card answers one of the four pains with live data from this deployment.</p>
+  <p class="sub">Four problems teams bring to an LLM gateway, each answered with live data from this deployment.</p>
   <div class="grid pain-grid">
     <div class="card">
       <div class="label">1 · Unpredictable bill</div>
       <h2>Spend and month-end forecast</h2>
-      <p class="hint">Forecast is an estimate: a linear run-rate, not a measured figure.</p>
+      <p class="hint">The forecast is a straight-line estimate from this month's spend so far.</p>
       <div class="stat" id="ppSpend">–</div>
       <div class="muted" id="ppForecast" style="color:var(--muted);margin-top:6px"></div>
     </div>
     <div class="card">
       <div class="label">2 · Provider outage</div>
-      <h2>Kill a provider</h2>
-      <p class="hint">Marks the provider as failed for N seconds. Watch traffic fail over, then revive it.</p>
+      <h2>Take a provider offline</h2>
+      <p class="hint">Marks a provider as failing for the chosen time. Traffic moves to the next provider; revive it when you are done.</p>
       <div class="row" style="margin-bottom:12px">
         <select id="killName"></select>
         <input id="killSeconds" type="number" value="120" min="5" max="3600" style="width:90px">
@@ -155,13 +174,13 @@
     <div class="card">
       <div class="label">3 · Unknown live prompt</div>
       <h2>Live prompt version per team</h2>
-      <p class="hint">The version that served each team's most recent prompted request.</p>
+      <p class="hint">The prompt version that answered each team's latest request.</p>
       <div id="liveVersions"></div>
     </div>
     <div class="card">
       <div class="label">4 · PII in logs</div>
-      <h2>Paste text, see the redacted trace</h2>
-      <p class="hint">Runs the same redactor the gateway uses before any provider call and any log line.</p>
+      <h2>Paste text, see what gets redacted</h2>
+      <p class="hint">Runs the same redactor the gateway applies before a provider call and before any log line. Works in Hindi and English.</p>
       <div class="stack">
         <textarea id="piiInput" placeholder="मेरा फ़ोन नंबर 98 7654 3210 है, email a@b.in, PAN ABCDE1234F"></textarea>
         <button id="piiBtn">Redact</button>
@@ -173,6 +192,27 @@
     <div class="row"><h2 style="margin:0">Self-test</h2><div class="grow"></div><button class="primary" id="selfTestBtn">Run self-test</button></div>
     <p class="hint">Runs the contract checks against this deployment and reports green or red for each.</p>
     <div id="selfTestOut"></div>
+  </div>
+</section>
+
+<section id="view-experiments">
+  <h1>Shadow traffic &amp; A/B</h1>
+  <p class="sub">Test a candidate provider on real traffic. Clients always receive the live answer, and replays never count against team budgets.</p>
+  <div class="grid">
+    <div class="card"><div class="label">Replays</div><div class="stat" id="shRuns">–</div><div class="muted" id="shErr"></div></div>
+    <div class="card"><div class="label">Agreement with live answer</div><div class="stat" id="shAgree">–</div><div class="muted" id="shSim"></div></div>
+    <div class="card"><div class="label">Candidate p50 latency</div><div class="stat" id="shP50">–</div><div class="muted" id="shCost"></div></div>
+    <div class="card"><div class="label">Live → candidate</div><div class="stat" style="font-size:20px" id="shPair">–</div><div class="muted">Agreement means at least 60% word overlap with the live answer.</div></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="row"><h2 style="margin:0">Shadow comparison</h2><div class="grow"></div>
+      <select id="shHours"><option value="1">Last hour</option><option value="24" selected>Last 24 hours</option><option value="168">Last 7 days</option></select>
+      <button id="shRefresh">Refresh</button></div>
+    <p class="hint">A sample of non-streaming requests is replayed in the background (SHADOW_SAMPLE). Streaming requests are not replayed.</p>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h2>A/B routing</h2>
+    <p class="hint">For model "auto", a fixed share of sessions tries the variant provider first. Each response reports its arm in <code class="mono">x-tomato-variant</code> (A or B). Enable it with AB_VARIANT_PROVIDER and AB_VARIANT_PERCENT.</p>
   </div>
 </section>
 
@@ -351,6 +391,7 @@
       if (view === "prompts") await loadPrompts();
       if (view === "evals") await loadEvalRuns();
       if (view === "providers") await loadProviders();
+      if (view === "experiments") await loadExperiments();
     } catch (e) { toast(e.message, true); }
   }
 
@@ -361,9 +402,23 @@
     $("kP95").textContent = fmtMs(d.p95_ms);
     $("kErr").textContent = fmtPct(d.error_rate);
     $("kCache").textContent = fmtPct(d.cache_hit_rate);
-    $("spendTable").innerHTML = table(["Team", "Spend"], d.spend_by_team.map((s) => [esc(s.team_name), fmtInr(s.spend_inr)]));
+    const teams = [...d.spend_by_team].sort((a, b) => (b.spend_inr || 0) - (a.spend_inr || 0));
+    const top = teams.slice(0, 8).map((s) => [esc(s.team_name), fmtInr(s.spend_inr)]);
+    if (teams.length > 8) top.push([`<span class="muted">+ ${teams.length - 8} more teams</span>`, ""]);
+    $("spendTable").innerHTML = table(["Team", "Spend"], top);
     $("breakerTable").innerHTML = table(["Provider", "State", "Window error rate"],
       Object.entries(d.breakers).map(([n, b]) => [esc(n), breakerPill(b.state), fmtPct(b.window_error_rate)]));
+  }
+
+  async function loadExperiments() {
+    const s = await api("/api/admin/shadow?hours=" + $("shHours").value);
+    $("shRuns").textContent = s.runs;
+    $("shErr").textContent = s.runs === 0 ? "No replays in this window yet" : (s.errors ? s.errors + " failed" : "No failed replays");
+    $("shAgree").textContent = fmtPct(s.agreement_rate);
+    $("shSim").textContent = s.avg_similarity == null ? "" : "Average overlap " + fmtPct(s.avg_similarity);
+    $("shP50").textContent = fmtMs(s.shadow_p50_ms);
+    $("shCost").textContent = "Replay cost " + fmtInr(s.shadow_cost_inr);
+    $("shPair").textContent = s.primary_provider ? s.primary_provider + " → " + s.shadow_provider : "Not enabled";
   }
 
   async function loadPain() {
@@ -486,6 +541,8 @@
     } catch (e) { toast(e.message, true); }
   };
   $("pLoad").onclick = loadPrompts;
+  $("shRefresh").onclick = loadExperiments;
+  $("shHours").onchange = loadExperiments;
   $("pCreate").onclick = async () => {
     try {
       const d = await api(`/api/admin/prompts/${encodeURIComponent($("pName").value.trim())}/versions`, {method: "POST", body: {template: $("pTemplate").value}});
@@ -533,7 +590,7 @@
   show(document.getElementById("view-" + start) ? start : "overview");
   setInterval(() => { const v = document.querySelector("section.active").id.replace("view-", ""); if (v === "overview" || v === "pain" || v === "providers") load(v); }, 10000);
 })();
-  const TRY_HEADERS = ["x-tomato-provider", "x-tomato-cost-inr", "x-tomato-cache", "x-tomato-prompt-version", "x-tomato-trace-id", "x-tomato-fallbacks"];
+  const TRY_HEADERS = ["x-tomato-provider", "x-tomato-cost-inr", "x-tomato-cache", "x-tomato-prompt-version", "x-tomato-trace-id", "x-tomato-fallbacks", "x-tomato-variant"];
   $("tryBtn").onclick = async () => {
     const key = $("tryKey").value.trim();
     const content = $("tryMsg").value.trim();

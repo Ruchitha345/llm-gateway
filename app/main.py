@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import sys
+import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -20,10 +21,10 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.admin import router as admin_router
-from app.auth import bearer_token
-from app.cache import SemanticCache
+from app.auth import bearer_token, hash_key
+from app.cache import SemanticCache, configure_embedder
 from app.config import Settings, load_settings
-from app.control import AuthedKey, authenticate, create_key, create_team
+from app.control import AuthCache, AuthedKey, authenticate, create_key, create_team
 from app.db import create_pool, init_schema
 from app.errors import ApiError, error_response
 from app.gateway import Gateway
@@ -81,7 +82,8 @@ async def _seed_prompts(registry: PromptRegistry) -> None:
 async def _build_services(settings: Settings) -> Services:
     """Open every connection the gateway needs, in one place, and wire the components together."""
     pool = await create_pool(settings.database_url, settings.db_pool_max)
-    await init_schema(pool)
+    cache_dim = configure_embedder(settings.cache_embedder)
+    await init_schema(pool, cache_dim)
     client = redis.from_url(settings.redis_url, decode_responses=True)
     upstream = UpstreamClient(settings)
     tracer = TracePublisher(client, settings.trace_stream_maxlen)
@@ -97,7 +99,9 @@ async def _build_services(settings: Settings) -> Services:
         registry=registry,
         upstream=upstream,
         tracer=tracer,
+        pool=pool,
     )
+    auth_cache = AuthCache(ttl_s=settings.auth_cache_ttl_s)
     return Services(
         settings=settings,
         pool=pool,
@@ -108,6 +112,7 @@ async def _build_services(settings: Settings) -> Services:
         upstream=upstream,
         tracer=tracer,
         gateway=gateway,
+        auth_cache=auth_cache,
     )
 
 
@@ -246,7 +251,11 @@ async def _authenticate(request: Request) -> AuthedKey:
             error_type="authentication_error",
         )
     try:
-        key = await authenticate(services.pool, token)
+        digest = hash_key(token)
+        cached = services.auth_cache.get(digest, time.monotonic())
+        key = cached or await authenticate(services.pool, token)
+        if key is not None and cached is None:
+            services.auth_cache.put(digest, key, time.monotonic())
     except (asyncpg.PostgresError, OSError) as exc:
         raise ApiError(
             503,

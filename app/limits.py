@@ -155,8 +155,9 @@ class Limiter:
     async def usage(self, team: Team) -> dict[str, float]:
         period = _period(datetime.now(UTC))
         try:
-            inr = await self._redis.get(f"budget:{team.id}:{period}:inr")
-            tokens = await self._redis.get(f"budget:{team.id}:{period}:tokens")
+            inr, tokens = await self._redis.mget(
+                f"budget:{team.id}:{period}:inr", f"budget:{team.id}:{period}:tokens"
+            )
         except redis.RedisError as exc:
             raise BudgetUnavailable(str(exc)) from exc
         return {

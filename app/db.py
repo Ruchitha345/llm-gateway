@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import asyncpg
 
-CACHE_DIM = 256  # must match app.cache.DIM
+from app import shadow
 
-SCHEMA = f"""
+SCHEMA = """
 CREATE EXTENSION IF NOT EXISTS vector;
 
 CREATE TABLE IF NOT EXISTS teams (
@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS teams (
     rpm INT NOT NULL DEFAULT 60,
     budget_inr DOUBLE PRECISION,
     budget_tokens BIGINT,
-    blocked_topics TEXT[] NOT NULL DEFAULT '{{}}',
+    blocked_topics TEXT[] NOT NULL DEFAULT '{}',
     policy TEXT NOT NULL DEFAULT 'cheapest',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS cache_entries (
     id BIGSERIAL PRIMARY KEY,
     team_id TEXT NOT NULL,
     cache_key TEXT NOT NULL,
-    embedding vector({CACHE_DIM}) NOT NULL,
+    embedding vector(__CACHE_DIM__) NOT NULL,
     entity_hash TEXT NOT NULL,
     response JSONB NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL
@@ -98,11 +98,24 @@ async def create_pool(url: str, max_size: int = 20) -> asyncpg.Pool:
     return await asyncpg.create_pool(url, min_size=1, max_size=max_size, command_timeout=5)
 
 
-async def init_schema(pool: asyncpg.Pool) -> None:
-    """Idempotent. An advisory lock stops the gateway and the workers from racing on CREATE EXTENSION."""
+async def init_schema(pool: asyncpg.Pool, cache_dim: int | None = None) -> None:
+    """Idempotent. An advisory lock stops the gateway and the workers from racing on CREATE EXTENSION.
+
+    If the embedder's vector size changed, the cache table is dropped and rebuilt: cached answers are
+    disposable, so this is safe, and it is the one-time cost of switching embedders.
+    """
     async with pool.acquire() as conn:
         await conn.execute("SELECT pg_advisory_lock(7315)")
         try:
-            await conn.execute(SCHEMA)
+            await conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+            current = await conn.fetchval(
+                "SELECT format_type(atttypid, atttypmod) FROM pg_attribute "
+                "WHERE attrelid = 'cache_entries'::regclass AND attname = 'embedding'"
+            )
+            # Only the gateway passes its embedder's size. Workers pass nothing and never drop the table.
+            if cache_dim is not None and current is not None and current != f"vector({cache_dim})":
+                await conn.execute("DROP TABLE cache_entries")
+            await conn.execute(SCHEMA.replace("__CACHE_DIM__", str(cache_dim or 256)))
+            await conn.execute(shadow.SCHEMA)
         finally:
             await conn.execute("SELECT pg_advisory_unlock(7315)")
