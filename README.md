@@ -158,20 +158,21 @@ Every session's traces share one `session_id` and are visible in Postgres and th
 
 ## Known limitations
 
-- **Latency target not met** in this sandbox (see the table above).
+- **Latency** was measured on a shared 2-vCPU sandbox against a mock provider, not on the live server (see Measured results).
 - **Cache scale:** there is no vector (HNSW) index. Lookups rank the rows for one team and cache key, and
   expired rows are filtered on read but never deleted.
 - **Embeddings are a stand-in:** signed hashing over words and bigrams, 256 dimensions. It catches
-  near-duplicates well and paraphrases poorly. Swap in a provider embedding model for production.
+  near-duplicates well and paraphrases poorly. The live server uses this default. The sentence-transformers
+  model (`CACHE_EMBEDDER=minilm`) is built but not tested on the server.
 - **Per-process state:** the "fastest" latency tracker and the circuit breakers live in each gateway
   process. With several gateway replicas each one learns on its own.
 - **Budgets** reset monthly in UTC, not on each team's billing calendar.
 - **Traces** are stored in one Postgres table with no partitioning or retention job.
 - **Shadow traffic (G3)** is built: a sample of non-streaming requests is replayed on a candidate provider in the background, and the admin page reports agreement, latency and replay cost. Streaming requests are not replayed.
 - **A/B routing and MCP** are built as bonuses. A/B is a stable per-session split (`AB_VARIANT_PROVIDER`, `AB_VARIANT_PERCENT`). The MCP server (`scripts/mcp_server.py`) exposes chat and health as tools.
-- **Not deployed:** the public repository and the live URL are the owner's steps. `DEPLOY.md` gives them.
-- **Docker image build not verified in the sandbox:** the sandbox proxy blocks the base image registry.
-  `docker compose config` validates. The image build is in `DEPLOY.md` step 4.
+- **Deployment:** the live server runs on one AWS EC2 instance (Ubuntu 24.04) behind Caddy, with HTTPS. `DEPLOY.md` has the steps.
+- **Docker build:** the images build on the live server. The sandbox proxy blocks the base image registry,
+  so the sandbox only validated `docker compose config`.
 
 ## What I would do next
 
