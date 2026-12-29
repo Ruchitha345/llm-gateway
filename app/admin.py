@@ -186,10 +186,10 @@ async def _hour_stats(services: Services) -> dict[str, Any]:
                   percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms) AS p95_ms,
                   AVG(CASE WHEN status >= 500 THEN 1.0 ELSE 0.0 END) AS error_rate,
                   AVG(CASE WHEN cache_hit THEN 1.0 ELSE 0.0 END) AS cache_hit_rate
-           FROM traces WHERE created_at > now() - interval '1 hour'"""
+           FROM traces WHERE created_at > now() - interval '24 hours'"""
     )
     return {
-        "window": "last hour",
+        "window": "last 24 hours",
         "requests": row["requests"],
         "p50_ms": _num(row["p50_ms"]),
         "p95_ms": _num(row["p95_ms"]),
