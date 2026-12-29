@@ -185,6 +185,28 @@ Every session's traces share one `session_id` and are visible in Postgres and th
    agreement and cost.
 5. **Fair fastest routing:** share the latency table through Redis so every replica uses the same data.
 
+## Test access
+
+- Live gateway: `https://tomatogw.duckdns.org` (health: `GET /health`).
+- Chat: `POST /v1/chat/completions` with `Authorization: Bearer <team key>`.
+- Admin console: `https://tomatogw.duckdns.org/`. Unlock with the viewer token for read-only pages, or the admin token for changes.
+- Team keys and tokens are shared privately with reviewers. They are not in this repository.
+
+## Feature status
+
+- **Built and tested:** routing and fallback, circuit breaker, INR budgets and rate limits, guardrails
+  (PII, blocked topics, schema repair), prompt registry, evals, traces, admin console, shadow traffic,
+  A/B routing, MCP server, refund agent.
+- **Partial:** semantic cache (no vector index, stand-in embedder by default).
+- **Measured on the sandbox only:** the load test. See Measured results.
+- Requirement-by-requirement status: `docs/REQUIREMENTS_AUDIT.md`.
+
+## AI usage log
+
+Claude (Anthropic) drafted much of the code, tests and documentation. The author made the design decisions,
+ran the tests, and checked the live deployment. What Claude did and what the author changed is recorded in
+`docs/BUILD_LOG.md`.
+
 ## Repository layout
 
 ```

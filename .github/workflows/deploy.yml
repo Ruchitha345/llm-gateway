@@ -1,0 +1,22 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pull and rebuild on the VM
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ubuntu
+          key: ${{ secrets.VM_SSH_KEY }}
+          script: |
+            cd ~/llm-gateway
+            git pull --ff-only
+            docker compose up -d --build
+            sleep 10
+            curl -fsS https://${{ secrets.TOMATO_DOMAIN }}/health
